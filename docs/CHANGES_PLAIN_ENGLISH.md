@@ -2,6 +2,11 @@
 
 This file should be updated in every commit that changes behavior, operations, or user-visible output.
 
+## 2026-02-18 — Deploy no longer overwrites CasaOS volume mappings
+
+- `deploy.sh` was deleting and re-uploading `docker-compose.yml` on every deploy, which reset any volume path changes CasaOS had made (e.g. your custom downloads host path). Now `docker-compose.yml` is preserved on the server the same way `.env` and `data/` are — the local copy is never pushed over the remote one.
+- On a fresh server with no `docker-compose.yml`, copy it manually or let CasaOS generate one.
+
 ## 2026-02-18 — Settings import/export
 
 - Two new buttons in the Settings section: **export** and **import**.

@@ -1,6 +1,6 @@
 services:
   yt-plex-mini:
-    image: ghcr.io/zincplusplus/yt-plex:latest
+    image: yt-plex:latest
     container_name: yt-plex-mini
     restart: unless-stopped
     ports:
