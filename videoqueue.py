@@ -540,6 +540,17 @@ def retry_failed(video_id: str, actor: str = "api") -> str | None:
                 """,
                 (_now(), video_id),
             )
+        elif old_status == "deleted":
+            new_status = "pending"
+            conn.execute(
+                """
+                UPDATE queue_items
+                SET status = 'pending', updated_at = ?, priority = 0,
+                    attempt_download = 0, attempt_process = 0, last_error = NULL
+                WHERE video_id = ?
+                """,
+                (_now(), video_id),
+            )
         else:
             conn.rollback()
             return None

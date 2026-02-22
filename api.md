@@ -320,6 +320,35 @@ Validation rules:
 ]
 ```
 
+### `POST /api/queue/add`
+Queue a single video by URL or bare video ID. One-time grab — does not create a source/subscription.
+
+Auth:
+- operator or admin token required (when keys are configured)
+
+**Request body:**
+```json
+{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }
+```
+
+`url` accepts full YouTube URLs (`watch?v=`, `youtu.be/`, `/shorts/`, `/live/`) or a bare 11-character video ID.
+
+**Response:** `200 OK`
+```json
+{
+  "video_id": "dQw4w9WgXcQ",
+  "title": "Video Title",
+  "channel": "Channel Name",
+  "already_existed": false
+}
+```
+
+When `already_existed` is `true`, the video was already in the queue and no new entry was created.
+
+**Errors:**
+- `400 invalid_url` — could not extract a video ID from the input
+- `400 metadata_fetch_failed` — yt-dlp could not fetch the video's metadata
+
 ### `POST /api/scan-now`
 Trigger an immediate scan of all sources.
 
@@ -346,7 +375,7 @@ Auth:
 - operator or admin token required (when keys are configured)
 
 ### `POST /api/queue/{video_id}/retry`
-Retry a failed video. `download_failed` (`[!]`) goes back to `pending` (`[ ]`), `process_failed` (`[e]`) goes back to `processing` (`[p]`).
+Retry a failed or deleted video. `download_failed` goes back to `pending`, `process_failed` goes back to `processing`, `deleted` goes back to `pending` (redownload).
 
 **Response:** `200 OK`
 ```json
@@ -354,7 +383,7 @@ Retry a failed video. `download_failed` (`[!]`) goes back to `pending` (`[ ]`), 
 ```
 
 **Errors:**
-- `404` — no failed entry with that video ID
+- `404` — no failed or deleted entry with that video ID
 
 Auth:
 - operator or admin token required (when keys are configured)

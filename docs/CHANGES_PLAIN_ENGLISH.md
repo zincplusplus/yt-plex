@@ -2,10 +2,18 @@
 
 This file should be updated in every commit that changes behavior, operations, or user-visible output.
 
-## 2026-02-18 — Deploy no longer overwrites CasaOS volume mappings
+## 2026-02-18 — Redownload deleted videos
 
-- `deploy.sh` was deleting and re-uploading `docker-compose.yml` on every deploy, which reset any volume path changes CasaOS had made (e.g. your custom downloads host path). Now `docker-compose.yml` is preserved on the server the same way `.env` and `data/` are — the local copy is never pushed over the remote one.
-- On a fresh server with no `docker-compose.yml`, copy it manually or let CasaOS generate one.
+- Deleted queue items now show a "redownload" button. Clicking it resets the item back to `pending` so the downloader picks it up again from scratch.
+- The existing retry endpoint (`POST /api/queue/{video_id}/retry`) now also accepts `deleted` status, not just failed items.
+
+## 2026-02-18 — Download a specific video
+
+- You can now paste a YouTube video URL (or bare video ID) into the Queue section header and click "add" to queue it for download.
+- This is a one-time grab — it does not create a source or subscription. The video goes through the normal download and post-processing pipeline.
+- If the video is already in the queue, you get a notice instead of a duplicate entry.
+- Accepts `youtube.com/watch?v=`, `youtu.be/`, `/shorts/`, `/live/` URLs, or a bare 11-character video ID.
+- Requires operator-level auth (same as scan/retry).
 
 ## 2026-02-18 — Settings import/export
 

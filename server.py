@@ -27,6 +27,8 @@ from videoqueue import (
     get_dead_letter,
     bulk_retry_failed,
     bulk_mark_deleted,
+    read_queue_ids,
+    enqueue_pending,
 )
 from scanner import (
     load_sources,
@@ -66,6 +68,22 @@ AUTH_OPERATOR_KEY = os.getenv("YT_PLEX_OPERATOR_KEY", "").strip()
 _RE_BACKREF = re.compile(r"\\[1-9]")
 _RE_LOOKAROUND = re.compile(r"\(\?([=!]|<[=!])")
 _RE_NESTED_QUANT = re.compile(r"\([^)]*[+*{][^)]*\)[+*{]")
+_RE_VIDEO_ID = re.compile(
+    r"(?:youtube\.com/(?:watch\?.*?v=|shorts/|live/)|youtu\.be/)"
+    r"([A-Za-z0-9_-]{11})"
+)
+
+
+def _extract_video_id(raw: str) -> str | None:
+    """Extract an 11-char YouTube video ID from a URL or bare ID."""
+    text = raw.strip()
+    if not text:
+        return None
+    # Bare 11-char ID
+    if re.fullmatch(r"[A-Za-z0-9_-]{11}", text):
+        return text
+    m = _RE_VIDEO_ID.search(text)
+    return m.group(1) if m else None
 
 
 def _error_response(
@@ -557,6 +575,56 @@ async def delete_source(source_id: str, request: Request, delete_files: bool = F
 # --- Queue ---
 
 
+class AddVideoRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/api/queue/add")
+async def add_video(req: AddVideoRequest, request: Request):
+    """Queue a single video by URL or video ID (one-time grab, no subscription)."""
+    role = _require_role(request, "operator")
+    actor = _actor(request, role)
+
+    video_id = _extract_video_id(req.url)
+    if not video_id:
+        _http_error(400, "invalid_url", "Could not extract a YouTube video ID from the provided URL")
+
+    # Fast duplicate check before slow yt-dlp call.
+    if video_id in read_queue_ids():
+        # Return info about the existing item so the UI can show a meaningful toast.
+        for entry in parse_queue():
+            if entry["video_id"] == video_id:
+                return {
+                    "video_id": video_id,
+                    "title": entry.get("title", ""),
+                    "channel": entry.get("channel", ""),
+                    "already_existed": True,
+                }
+        return {"video_id": video_id, "title": "", "channel": "", "already_existed": True}
+
+    # Fetch metadata (blocking yt-dlp call, run in executor).
+    from scanner import get_video_metadata
+    loop = asyncio.get_running_loop()
+    try:
+        meta = await loop.run_in_executor(None, get_video_metadata, video_id)
+    except Exception as e:
+        _http_error(400, "metadata_fetch_failed", f"Could not fetch video metadata: {e}")
+
+    upload_date = (meta.get("upload_date") or "")[:10]  # YYYYMMDD or empty
+    channel = meta.get("channel", "") or "Unknown"
+    title = meta.get("title", "") or video_id
+
+    enqueue_pending(upload_date, channel, title, video_id, actor=actor)
+    _audit("queue_add_video", actor, video_id=video_id, title=title, channel=channel)
+
+    return {
+        "video_id": video_id,
+        "title": title,
+        "channel": channel,
+        "already_existed": False,
+    }
+
+
 @app.get("/api/queue")
 async def get_queue():
     entries = parse_queue()
@@ -655,7 +723,7 @@ async def download_now(video_id: str, request: Request):
 
 @app.post("/api/queue/{video_id}/retry")
 async def retry_video(video_id: str, request: Request):
-    """Retry a failed video. [!] -> [ ], [e] -> [p]."""
+    """Retry a failed or deleted video. [!]/[x] -> [ ], [e] -> [p]."""
     role = _require_role(request, "operator")
     actor = _actor(request, role)
     new_status = retry_failed(video_id, actor=actor)

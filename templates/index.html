@@ -392,7 +392,14 @@ tr.row-highlight td{background:rgba(100,160,255,0.15);transition:background 1.5s
 
   <!-- Queue -->
   <section>
-    <div class="section-label" data-section="queue" onclick="toggleSection(this)">Queue</div>
+    <div class="section-header">
+      <div class="section-label" data-section="queue" onclick="toggleSection(this)">Queue</div>
+      <div class="input-row" style="gap:.35rem;align-items:center">
+        <input type="text" id="addVideoUrl" placeholder="paste video URL" style="width:260px"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();addVideo()}">
+        <button class="btn btn-sm btn-submit" id="addVideoBtn" onclick="addVideo()">add</button>
+      </div>
+    </div>
     <div class="section-body">
     <div id="systemStatus" class="sys-panel"><span class="loading"><span class="spinner"></span>loading system status</span></div>
     <div id="queueStats" class="queue-stats"></div>
@@ -949,6 +956,8 @@ async function loadQueue() {
           actions = `<button class="btn btn-sm" onclick="retryVideo('${q.video_id}')">retry</button><button class="btn btn-sm btn-red" onclick="deleteVideo('${q.video_id}')">del</button>`;
         } else if (isDone) {
           actions = `<button class="btn btn-sm btn-red" onclick="deleteVideo('${q.video_id}')">del</button>`;
+        } else if (isDeleted) {
+          actions = `<button class="btn btn-sm" onclick="retryVideo('${q.video_id}')">redownload</button>`;
         }
 
         return `<tr class="${isDeleted ? 'row-deleted' : ''}" data-video-id="${esc(q.video_id)}">
@@ -1013,6 +1022,31 @@ async function deleteVideo(videoId) {
     loadQueue();
     loadQueueEvents();
   } catch (e) { toast(e.message, 'error'); }
+}
+
+async function addVideo() {
+  const input = $('#addVideoUrl');
+  const btn = $('#addVideoBtn');
+  const url = input.value.trim();
+  if (!url) return;
+  btn.disabled = true;
+  btn.textContent = '...';
+  try {
+    const result = await api('/queue/add', { method: 'POST', body: JSON.stringify({ url }) });
+    if (result.already_existed) {
+      toast('Already in queue: ' + result.title, '');
+    } else {
+      toast('Queued: ' + result.title + ' (' + result.channel + ')', 'success');
+    }
+    input.value = '';
+    loadQueue();
+    loadQueueEvents();
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'add';
+  }
 }
 
 // --- Settings ---

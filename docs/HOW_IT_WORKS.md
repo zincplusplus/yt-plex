@@ -7,10 +7,12 @@ This is a concrete, operator-level explanation of runtime behavior and UI behavi
 ### System pipeline (visual)
 
 ```text
-YouTube sources (saved in queue.db:sources)
-            |
-            v
-Scanner (interval + manual trigger)
+YouTube sources (saved in queue.db:sources)        Paste a video URL
+            |                                           |
+            v                                           v
+Scanner (interval + manual trigger)           POST /api/queue/add
+            |                                           |
+            +-------------------------------------------+
             |
             v
 queue_items.status = pending
@@ -312,11 +314,13 @@ What to expect:
 Purpose:
 
 - Main operational view of pipeline progress.
+- Paste a YouTube URL (or bare video ID) in the header input and click "add" to queue a one-time download without creating a source.
 
 Data sources:
 
 - `GET /api/queue` for rows.
 - `GET /api/system/status` for summary counts.
+- `POST /api/queue/add` for manual video adds.
 
 Displayed summary:
 
@@ -335,6 +339,7 @@ Row actions by status:
 - `pending`: `now`, `del`.
 - `download_failed` / `process_failed`: `retry`, `del`.
 - `done`: `del`.
+- `deleted`: `redownload` (resets to pending for a fresh download).
 - Deleted rows are visually dimmed.
 
 Action endpoints:
